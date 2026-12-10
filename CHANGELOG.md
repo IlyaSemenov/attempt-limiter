@@ -1,5 +1,11 @@
 # attempt-limiter
 
+## 2.0.0
+
+### Major Changes
+
+- 3f1b0c6: Rename `memoryStore` to `createMemoryStore` and `redisStore` to `createRedisStore`.
+
 ## 1.1.0
 
 ### Minor Changes
