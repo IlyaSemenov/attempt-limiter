@@ -1,6 +1,6 @@
 {
   "name": "attempt-limiter",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Declarative, outcome-aware rate limiting for TypeScript.",
   "homepage": "https://github.com/IlyaSemenov/attempt-limiter#readme",
   "bugs": "https://github.com/IlyaSemenov/attempt-limiter/issues",
