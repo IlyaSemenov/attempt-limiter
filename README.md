@@ -194,17 +194,29 @@ const sendCommand = ([command, ...args]: string[]) => redis.call(command!, args)
 const sendCommand = ([command, ...args]: string[]) => redis.send(command!, args)
 ```
 
-Create a separate client with the options below, so that an attempt fails at once while Redis is disconnected instead of being queued and counted later:
+Create a separate client with these options, so that attempts do not wait for a disconnected Redis:
 
 - node-redis: `disableOfflineQueue: true`.
 - ioredis or iovalkey: `enableOfflineQueue: false`, `autoResendUnfulfilledCommands: false`, and `maxRetriesPerRequest: 1`.
 - Bun: `enableOfflineQueue: false`.
 
-Wait for the client to connect before starting attempts, unless the application must [continue without Redis](#continue-without-redis).
+To use the application's existing client instead, check that it is ready before sending a command:
+
+```ts
+// ioredis or iovalkey
+const sendCommand = async ([command, ...args]: string[]) => {
+  if (redis.status !== "ready") {
+    throw new Error("Redis is not ready")
+  }
+  return redis.call(command!, args)
+}
+```
+
+In node-redis, check `redis.isReady`, and in Bun, `redis.connected`.
+
+Unless the application must [continue without Redis](#continue-without-redis), wait for the client to connect before accepting requests.
 
 When Redis does not respond within the `timeout`, is disconnected, or replies with an error, `start()` and `succeed()` can reject with `StoreUnavailableError`.
-The error has a `reason` and, if known, a `code`, such as `NOPERM`.
-If `start()` times out, Redis may still count the attempt.
 
 With Redis ACL, the limiter needs access to the keys `attempt-limiter:*` and to the commands `EVAL`, `PTTL`, `PEXPIRE`, `HGET`, `HSET`, `HINCRBY`, and `HDEL`.
 
