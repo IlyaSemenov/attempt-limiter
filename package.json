@@ -1,0 +1,60 @@
+{
+  "name": "attempt-limiter",
+  "version": "0.0.0",
+  "description": "Declarative, outcome-aware rate limiting for TypeScript.",
+  "homepage": "https://github.com/IlyaSemenov/attempt-limiter#readme",
+  "bugs": "https://github.com/IlyaSemenov/attempt-limiter/issues",
+  "license": "MIT",
+  "author": "Ilya Semenov",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IlyaSemenov/attempt-limiter.git"
+  },
+  "files": [
+    "README.md",
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "types": "./dist/index.d.mts",
+  "exports": {
+    ".": "./dist/index.mjs",
+    "./testing": "./dist/testing.mjs",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "prepare": "lefthook install",
+    "release": "changesets-release",
+    "types": "bun check && bun check -p tests",
+    "lint": "oxlint --fix && oxfmt",
+    "lint:check": "oxlint && oxfmt --check",
+    "test": "bun test",
+    "test:package": "bun run build && bun test ./tests/package/consumer.package-test.ts",
+    "prepublishOnly": "bun run build"
+  },
+  "devDependencies": {
+    "@arethetypeswrong/core": "^0.18.5",
+    "@changesets/cli": "^3.1.0",
+    "@ilyasemenov/oxc-config": "^0.1.3",
+    "@tsconfig/bun": "^1.0.12",
+    "@types/bun": "^1.4.5",
+    "changesets-release": "^2.4.1",
+    "ioredis": "^6.1.1",
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.97.0",
+    "publint": "^0.3.25",
+    "redis": "^6.4.0",
+    "tsdown": "^0.23.9",
+    "typescript": "^7.0.2",
+    "typescript-6": "npm:typescript@6.0.3"
+  },
+  "engines": {
+    "bun": ">=1.4",
+    "node": ">=22"
+  },
+  "packageManager": "bun@1.4.5"
+}

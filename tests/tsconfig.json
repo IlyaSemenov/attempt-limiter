@@ -1,0 +1,12 @@
+{
+  "extends": "../tsconfig",
+  "compilerOptions": {
+    "paths": {
+      "attempt-limiter": ["../src"],
+      "attempt-limiter/testing": ["../src/testing"]
+    }
+  },
+  "include": ["**/*.ts"],
+  // The package test type-checks its consumer fixtures against the packed package.
+  "exclude": ["package/fixtures"]
+}
