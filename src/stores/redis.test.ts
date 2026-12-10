@@ -78,6 +78,54 @@ describe("counters", () => {
     expect(await redis.client.hgetall(exhausted.key)).toEqual({ count: "1" })
   })
 
+  describe("without the permission to expire", () => {
+    let user: string
+    let restrictedStore: Store
+
+    beforeEach(async () => {
+      user = `test-${crypto.randomUUID()}`
+      const password = crypto.randomUUID()
+      const permissions = ["+eval", "+pttl", "+hget", "+hset", "+hincrby"]
+      await redis.admin.acl(
+        "SETUSER",
+        user,
+        "on",
+        `>${password}`,
+        `~${redis.keyPrefix}*`,
+        ...permissions,
+      )
+      const client = redis.connect()
+      await client.auth(user, password)
+      restrictedStore = redisStore({ sendCommand: toSendCommand(client), timeout: "5s" })
+    })
+
+    afterEach(() => redis.admin.acl("DELUSER", user))
+
+    test("are not created or changed until it is granted", async () => {
+      const [existing, absent] = createEntries(failures, attempts)
+      await reserve(existing)
+
+      const error = await catchError(restrictedStore.reserve([existing, absent]))
+
+      expect(error).toMatchObject({ reason: "server" })
+      expect(await redis.client.hget(existing.key, "count")).toBe("1")
+      expect(await redis.client.exists(absent.key)).toBe(0)
+
+      await redis.admin.acl("SETUSER", user, "+pexpire")
+
+      expect((await restrictedStore.reserve([existing, absent])).allowed).toBe(true)
+    })
+
+    test("deny a reservation when one is exhausted", async () => {
+      const [exhausted, absent] = createEntries({ ...attempts, capacity: 1 }, failures)
+      await reserve(exhausted)
+
+      const reservation = await restrictedStore.reserve([absent, exhausted])
+
+      expect(reservation.allowed).toBe(false)
+    })
+  })
+
   test("mark only releasable points that are not released", async () => {
     const [releasable, permanent] = createEntries(failures, attempts)
 
@@ -135,8 +183,7 @@ describe("counters", () => {
 
     const error = await catchError(store.reserve([valid, malformed]))
 
-    expect(error).not.toBeInstanceOf(StoreUnavailableError)
-    expect(error.message).toBe("Redis failed to reserve attempts: INVALIDCOUNTER")
+    expect(error).toMatchObject({ reason: "server", code: "INVALIDCOUNTER" })
     expect(await redis.client.hgetall(malformed.key)).toEqual(fields as Record<string, string>)
     expect(await redis.client.exists(valid.key)).toBe(0)
   })
@@ -147,8 +194,7 @@ describe("counters", () => {
 
     const error = await catchError(store.reserve([entry]))
 
-    expect(error).not.toBeInstanceOf(StoreUnavailableError)
-    expect(error.message).toBe("Redis failed to reserve attempts: WRONGTYPE")
+    expect(error).toMatchObject({ reason: "server", code: "WRONGTYPE" })
   })
 
   test("support clients that return numbers as strings", async () => {
@@ -222,13 +268,13 @@ describe.each(Object.entries(clients))("%s client", (_, connect) => {
     expect((await store.reserve([entry])).allowed).toBe(true)
   })
 
-  test("distinguishes an error that Redis replies with", async () => {
+  test("reports an error that Redis replies with", async () => {
     await redis.admin.set(entry.key, "value", "EX", 60)
 
     const error = await catchError(store.reserve([entry]))
 
-    expect(error).not.toBeInstanceOf(StoreUnavailableError)
-    expect(error.message).toBe("Redis failed to reserve attempts: WRONGTYPE")
+    expect(error).toBeInstanceOf(StoreUnavailableError)
+    expect(error).toMatchObject({ operation: "reserve", reason: "server", code: "WRONGTYPE" })
   })
 
   test("reports a closed connection", async () => {
@@ -340,40 +386,42 @@ describe("errors of the client", () => {
     return redisStore({ sendCommand, timeout: "20ms" })
   }
 
-  function createReplyError(message: string) {
-    return Object.assign(new Error(message), { command: { name: "EVAL", args: ["secret"] } })
-  }
+  test.each([
+    ["a code of a reply", new Error("NOPERM secret"), "server", "NOPERM"],
+    [
+      "a code of the client",
+      Object.assign(new Error("secret"), { code: "ECONNRESET" }),
+      "connection",
+      "ECONNRESET",
+    ],
+    [
+      "a class of the client",
+      new (class ClientOfflineError extends Error {})("secret"),
+      "connection",
+      "ClientOfflineError",
+    ],
+    ["both codes", Object.assign(new Error("ERR secret"), { code: "ERR_REDIS" }), "server", "ERR"],
+    ["no code", new Error("secret"), "connection", undefined],
+    ["a value that is not an error", "secret", "connection", undefined],
+  ])("are reported by %s", async (_, cause, reason, code) => {
+    const store = createStore(() => Promise.reject(cause))
 
-  test.each(["LOADING", "READONLY", "OOM", "MASTERDOWN", "CLUSTERDOWN"])(
-    "mean that the store is unavailable for %s",
-    async code => {
-      const store = createStore(() => Promise.reject(createReplyError(`${code} secret`)))
+    const error = await catchError(store.reserve([failures]))
 
-      const error = await catchError(store.reserve([failures]))
-
-      expect(error).toBeInstanceOf(StoreUnavailableError)
-      expect(error).toMatchObject({ reason: "server" })
-    },
-  )
-
-  test.each(["ERR", "NOPERM", "NOAUTH", "CROSSSLOT"])(
-    "do not mean that the store is unavailable for %s",
-    async code => {
-      const store = createStore(() => Promise.reject(createReplyError(`${code} secret`)))
-
-      const error = await catchError(store.reserve([failures]))
-
-      expect(error).not.toBeInstanceOf(StoreUnavailableError)
-      expect(error.message).toBe(`Redis failed to reserve attempts: ${code}`)
-    },
-  )
+    expect(error).toBeInstanceOf(StoreUnavailableError)
+    expect(error).toMatchObject({ operation: "reserve", reason })
+    expect((error as StoreUnavailableError).code).toBe(code)
+  })
 
   test.each([
-    ["a programming error", new TypeError("secret")],
-    ["a connection error", new Error("secret")],
-    ["a Redis error", createReplyError("ERR secret")],
+    ["a message", new Error("secret")],
+    ["a reply", new Error("ERR secret")],
+    ["a command", Object.assign(new Error(), { command: { name: "EVAL", args: ["secret"] } })],
+    ["a code", Object.assign(new Error(), { code: "secret" })],
+    ["a name", Object.assign(new Error(), { name: "secret" })],
+    ["a cause", new Error("Broken", { cause: new Error("secret") })],
     ["a value that is not an error", "secret"],
-  ])("do not expose details of %s", async (_, cause) => {
+  ])("do not expose private text from %s", async (_, cause) => {
     const store = createStore(() => Promise.reject(cause))
 
     const error = await catchError(store.reserve([failures]))
@@ -388,18 +436,8 @@ describe("errors of the client", () => {
 
     const error = await catchError(store.reserve([failures]))
 
-    expect(error.message).toBe("Redis client failed to reserve attempts: TypeError")
+    expect(error).toMatchObject({ reason: "connection", code: "TypeError" })
   })
-
-  test.each([undefined, null, false, "OK", [[-1]], Infinity, -2])(
-    "include an unexpected reply %p",
-    async reply => {
-      const error = await catchError(createStore(async () => reply).reserve([failures]))
-
-      expect(error).not.toBeInstanceOf(StoreUnavailableError)
-      expect(error.message).toBe("Redis failed to reserve attempts: unexpected reply")
-    },
-  )
 
   test("after a timeout are ignored", async () => {
     let fail!: (error: Error) => void
@@ -413,6 +451,18 @@ describe("errors of the client", () => {
     expect(error).toMatchObject({ reason: "timeout" })
   })
 })
+
+test.each([undefined, null, false, "OK", [[-1]], Infinity, -2])(
+  "rejects an unexpected reply %p",
+  async reply => {
+    const store = redisStore({ sendCommand: async () => reply, timeout: "1s" })
+
+    const error = await catchError(store.reserve([failures]))
+
+    expect(error).not.toBeInstanceOf(StoreUnavailableError)
+    expect(error.message).toBe("Redis failed to reserve attempts: unexpected reply")
+  },
+)
 
 test("does not leave a timer after a reply", async () => {
   jest.useFakeTimers()

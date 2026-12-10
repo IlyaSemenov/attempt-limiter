@@ -202,7 +202,8 @@ Create a separate client with the options below, so that an attempt fails at onc
 
 Wait for the client to connect before starting attempts, unless the application must [continue without Redis](#continue-without-redis).
 
-When Redis does not respond within the `timeout` or is unavailable, `start()` and `succeed()` can reject with `StoreUnavailableError`.
+When Redis does not respond within the `timeout`, is disconnected, or replies with an error, `start()` and `succeed()` can reject with `StoreUnavailableError`.
+The error has a `reason` and, if known, a `code`, such as `NOPERM`.
 If `start()` times out, Redis may still count the attempt.
 
 With Redis ACL, the limiter needs access to the keys `attempt-limiter:*` and to the commands `EVAL`, `PTTL`, `PEXPIRE`, `HGET`, `HSET`, `HINCRBY`, and `HDEL`.

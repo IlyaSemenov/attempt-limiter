@@ -3,7 +3,7 @@ export interface Store {
   /**
    * Atomically reserves one point in every counter, or none when any of them is exhausted; the list is not empty.
    *
-   * Rejects with {@link StoreUnavailableError} when the storage cannot be reached.
+   * Rejects with {@link StoreUnavailableError} when the storage cannot perform the reservation.
    */
   reserve(entries: readonly StoreEntry[]): Promise<StoreReservation>
 }
@@ -35,11 +35,11 @@ export type StoreReservation =
 /** An operation of a store. */
 export type StoreOperation = "reserve" | "release"
 
-/** Why a store is unavailable: it timed out, could not be reached, or its server refuses to work. */
+/** Why an operation failed: a timeout, a failure of the client, or an error reply of the server. */
 export type StoreUnavailableReason = "timeout" | "connection" | "server"
 
 /**
- * A failure to perform an operation because the storage is unavailable.
+ * A failure of the storage to perform an operation.
  *
  * The operation may still have been performed, or may be performed later.
  */
@@ -49,7 +49,10 @@ export class StoreUnavailableError extends Error {
   constructor(
     readonly operation: StoreOperation,
     readonly reason: StoreUnavailableReason,
+    /** Code or class of the error, if known, such as `NOPERM` or `ClientOfflineError`; it must not contain personal data. */
+    readonly code?: string,
   ) {
-    super(`Attempt limiter store is unavailable: ${operation} failed (${reason})`)
+    const details = code === undefined ? reason : `${reason}, ${code}`
+    super(`Attempt limiter store is unavailable: ${operation} failed (${details})`)
   }
 }

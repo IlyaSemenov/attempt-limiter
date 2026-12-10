@@ -6,9 +6,9 @@ The Redis store gets a function that sends one command:
 redisStore({ sendCommand: args => redis.sendCommand(args), timeout: "1s" })
 ```
 
-It works with any client library whose error messages start with the code of the error reply, and the package depends on none of them.
+It works with any client library, and the package depends on none of them.
 
-The store must distinguish an error that Redis replied with, such as `WRONGTYPE`, from a lost connection, which `withFallback` hides.
+The store reports whether a failure is an error that Redis replied with, such as `NOPERM`, or a failure of the client, such as a lost connection.
 ioredis, node-redis, and Bun keep the text of the reply, which starts with an uppercase code, as the message of the error, so the store recognizes the reply by it.
 
 The alternatives:

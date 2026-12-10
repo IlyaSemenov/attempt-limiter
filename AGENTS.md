@@ -40,7 +40,7 @@ The limiter validates limits and contexts, builds counter keys, and calls the re
 
 - A store reserves all entries of an attempt in one atomic step: never let another reservation run between its checks and its increments, and never compensate increments with decrements.
 - A reservation is released only in the store and the windows that accepted it.
-- A store throws `StoreUnavailableError` only when its storage is unavailable, because `withFallback` hides it from the caller; any other error must reach the caller.
+- A store throws `StoreUnavailableError` for any failure of its storage or the client of it, because `withFallback` hides this error of its primary store from the caller; any other error is a bug and must reach the caller.
 - Errors must not contain attribute values, counter keys, or command arguments, including in `cause`.
 - Rename the `v1` prefix of counter keys with any change of the key or of the stored counter that existing counters do not support.
 

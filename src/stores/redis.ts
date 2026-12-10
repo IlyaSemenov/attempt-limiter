@@ -8,7 +8,7 @@ import { StoreUnavailableError } from "../store"
  *
  * It adapts a client of any library, such as `args => client.sendCommand(args)` of node-redis.
  * It also gets one of the keys of the command, all of which have the same hash slot, for a cluster client that routes commands by key.
- * When Redis replies with an error, it must reject with an error whose message starts with the code of the reply, as the clients do by default.
+ * When Redis replies with an error, it should reject with an error whose message starts with the code of the reply, as the clients do by default, so that {@link StoreUnavailableError} has the code.
  */
 export type RedisSendCommand = (args: string[], key: string) => Promise<unknown>
 
@@ -52,6 +52,13 @@ if retry_after >= 0 then
   return retry_after
 end
 
+-- Check the permission for PEXPIRE before changing any counter; an absent key stays absent.
+for i, key in ipairs(KEYS) do
+  if ttls[i] == -2 then
+    redis.call("PEXPIRE", key, ARGV[3 * i])
+  end
+end
+
 for i, key in ipairs(KEYS) do
   redis.call("HINCRBY", key, "count", 1)
   if ttls[i] == -2 then
@@ -78,19 +85,6 @@ end
 /** Longest delay that JavaScript timers support. */
 const maxTimerMs = 2 ** 31 - 1
 
-/** Codes of Redis errors that mean that the server temporarily refuses the operation. */
-const unavailableCodes = new Set([
-  "BUSY",
-  "CLUSTERDOWN",
-  "LOADING",
-  "MASTERDOWN",
-  "MISCONF",
-  "NOREPLICAS",
-  "OOM",
-  "READONLY",
-  "TRYAGAIN",
-])
-
 /** Creates a store that keeps counters in Redis through a client of the application. */
 export function redisStore({ sendCommand, timeout }: RedisStoreOptions): Store {
   const timeoutMs = parseDuration(timeout)
@@ -111,7 +105,7 @@ export function redisStore({ sendCommand, timeout }: RedisStoreOptions): Store {
         () => new StoreUnavailableError(operation, "timeout"),
       )
     } catch (error) {
-      throw toSafeError(error, operation)
+      throw toUnavailableError(error, operation)
     }
   }
 
@@ -171,36 +165,31 @@ function withTimeout<T>(
   })
 }
 
-/**
- * Replaces an error of the client, which can contain the arguments of the command, with one that does not.
- *
- * Only errors that Redis replies with and programming errors are recognized as such; clients report the loss of a connection in many ways, so any other error is one of them.
- */
-function toSafeError(error: unknown, operation: StoreOperation): Error {
+/** Replaces an error of the client, which can contain the arguments of the command, with one that has only its code. */
+function toUnavailableError(error: unknown, operation: StoreOperation): StoreUnavailableError {
   if (error instanceof StoreUnavailableError) {
     return error
   }
-  if (!(error instanceof Error)) {
-    return new Error(`Redis client failed to ${operation} attempts`)
-  }
-  const code = findReplyCode(error)
-  if (code) {
-    return unavailableCodes.has(code)
-      ? new StoreUnavailableError(operation, "server")
-      : new Error(`Redis failed to ${operation} attempts: ${code}`)
-  }
-  if (
-    error instanceof TypeError ||
-    error instanceof RangeError ||
-    error instanceof ReferenceError ||
-    error instanceof SyntaxError
-  ) {
-    return new Error(`Redis client failed to ${operation} attempts: ${error.name}`)
-  }
-  return new StoreUnavailableError(operation, "connection")
+  const replyCode = findReplyCode(error)
+  return replyCode
+    ? new StoreUnavailableError(operation, "server", replyCode)
+    : new StoreUnavailableError(operation, "connection", findClientCode(error))
 }
 
 /** Returns the code of an error that Redis replied with, such as `WRONGTYPE`, by which the message starts; the class and the properties of the error differ between clients. */
-function findReplyCode(error: Error): string | undefined {
-  return /^[A-Z]{2,}(?= |$)/.exec(error.message)?.[0]
+function findReplyCode(error: unknown): string | undefined {
+  return error instanceof Error ? /^[A-Z]{2,}(?= |$)/.exec(error.message)?.[0] : undefined
+}
+
+/** Returns what identifies an error of the client: its code, such as `ECONNRESET`, or its class, such as `MaxRetriesPerRequestError`. */
+function findClientCode(error: unknown): string | undefined {
+  if (!(error instanceof Error)) {
+    return undefined
+  }
+  if ("code" in error && typeof error.code === "string" && /^[A-Z][A-Z\d_]+$/.test(error.code)) {
+    return error.code
+  }
+  // Not every client sets the `name` of its errors.
+  const className = error.constructor.name
+  return className === "Error" ? undefined : className
 }
