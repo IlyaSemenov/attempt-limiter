@@ -276,4 +276,11 @@ test("rejects too many logins", async () => {
 
 `attempts` lists the attempts with any limits, including the denied ones.
 
-To test the limits themselves, use a limiter with `memoryStore()`.
+To test the limits themselves, use a limiter with `memoryStore()`, and clear it after each test:
+
+```ts
+const store = memoryStore()
+const limiter = createAttemptLimiter({ store })
+
+afterEach(() => store.clear())
+```

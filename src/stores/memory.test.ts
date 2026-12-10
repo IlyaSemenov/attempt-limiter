@@ -1,9 +1,9 @@
-import { expect, test } from "bun:test"
+import { describe, expect, test } from "bun:test"
 
 import { controlClock } from "../../tests/clock"
 
 import type { MemoryCounter } from "./memory"
-import { createMemoryStore } from "./memory"
+import { createMemoryStore, memoryStore } from "./memory"
 
 function createEntry(key: string, windowMs: number) {
   return { key, capacity: 1, windowMs, releaseOnSuccess: true }
@@ -58,4 +58,32 @@ test("keeps a counter of no points until its window expires", async () => {
   }
 
   expect(counters.get("key")).toEqual({ count: 0, expiresAt })
+})
+
+describe("clear", () => {
+  test("removes all counters", async () => {
+    using _clock = controlClock()
+    const store = memoryStore()
+    const entries = [createEntry("key1", 1000), createEntry("key2", 1000)]
+    await store.reserve(entries)
+
+    store.clear()
+
+    expect((await store.reserve(entries)).allowed).toBe(true)
+  })
+
+  test("prevents releases of earlier reservations from affecting later ones", async () => {
+    using _clock = controlClock()
+    const store = memoryStore()
+    const reservation = await store.reserve([createEntry("key", 1000)])
+    if (!reservation.allowed) {
+      throw new Error("The reservation is denied")
+    }
+    store.clear()
+    await store.reserve([createEntry("key", 1000)])
+
+    await reservation.release()
+
+    expect((await store.reserve([createEntry("key", 1000)])).allowed).toBe(false)
+  })
 })

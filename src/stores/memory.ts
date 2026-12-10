@@ -1,5 +1,11 @@
 import type { Store } from "../store"
 
+/** Store created by {@link memoryStore}. */
+export interface MemoryStore extends Store {
+  /** Removes all counters, such as between tests. */
+  clear(): void
+}
+
 /** State of one counter during one window. */
 export interface MemoryCounter {
   count: number
@@ -9,12 +15,12 @@ export interface MemoryCounter {
 const sweepIntervalMs = 60_000
 
 /** Creates a store that keeps counters in the memory of the process. */
-export function memoryStore(): Store {
+export function memoryStore(): MemoryStore {
   return createMemoryStore(new Map())
 }
 
 /** Creates a store that keeps counters in `counters`. */
-export function createMemoryStore(counters: Map<string, MemoryCounter>): Store {
+export function createMemoryStore(counters: Map<string, MemoryCounter>): MemoryStore {
   let nextSweepAt = -Infinity
 
   /** Removes expired counters once per interval, instead of keeping a timer that would retain an abandoned store. */
@@ -61,12 +67,15 @@ export function createMemoryStore(counters: Map<string, MemoryCounter>): Store {
         async release() {
           for (const { entry, counter } of reserved) {
             if (entry.releaseOnSuccess) {
-              // The counter of an expired window is never read again, so decrementing it cannot affect a later window.
+              // This is the original counter, so decrementing it does not affect one created after it expires or the store is cleared.
               counter.count--
             }
           }
         },
       }
+    },
+    clear() {
+      counters.clear()
     },
   }
 }
