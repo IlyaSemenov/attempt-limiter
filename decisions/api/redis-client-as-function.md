@@ -3,7 +3,7 @@
 The Redis store gets a function that sends one command:
 
 ```ts
-redisStore({ sendCommand: args => redis.sendCommand(args), timeout: "1s" })
+createRedisStore({ sendCommand: args => redis.sendCommand(args), timeout: "1s" })
 ```
 
 It works with any client library, and the package depends on none of them.
@@ -16,7 +16,7 @@ The alternatives:
 - Passing the client is shorter and lets the store check whether it is connected before sending a command:
 
   ```ts
-  redisStore(redis, { timeout: "1s" })
+  createRedisStore(redis, { timeout: "1s" })
   ```
 
   But the clients have different methods, so the store would need to support each of them.

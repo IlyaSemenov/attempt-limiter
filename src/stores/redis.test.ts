@@ -11,7 +11,7 @@ import type { Store } from "../store"
 import { StoreUnavailableError } from "../store"
 
 import type { RedisSendCommand } from "./redis"
-import { redisStore, releaseScript } from "./redis"
+import { createRedisStore, releaseScript } from "./redis"
 
 const failures = { key: "failures", capacity: 3, windowMs: 60_000, releaseOnSuccess: true }
 const attempts = { key: "attempts", capacity: 3, windowMs: 30_000, releaseOnSuccess: false }
@@ -28,7 +28,7 @@ async function catchError(promise: Promise<unknown>): Promise<Error> {
 
 describe("counters", () => {
   const redis = openRedis()
-  const store = redisStore({ sendCommand: toSendCommand(redis.client), timeout: "5s" })
+  const store = createRedisStore({ sendCommand: toSendCommand(redis.client), timeout: "5s" })
   afterAll(() => redis[Symbol.asyncDispose]())
 
   /** Creates entries with keys that no other test uses. */
@@ -96,7 +96,7 @@ describe("counters", () => {
       )
       const client = redis.connect()
       await client.auth(user, password)
-      restrictedStore = redisStore({ sendCommand: toSendCommand(client), timeout: "5s" })
+      restrictedStore = createRedisStore({ sendCommand: toSendCommand(client), timeout: "5s" })
     })
 
     afterEach(() => redis.admin.acl("DELUSER", user))
@@ -199,7 +199,7 @@ describe("counters", () => {
 
   test("support clients that return numbers as strings", async () => {
     const client = redis.connect({ stringNumbers: true })
-    const stringStore = redisStore({ sendCommand: toSendCommand(client), timeout: "5s" })
+    const stringStore = createRedisStore({ sendCommand: toSendCommand(client), timeout: "5s" })
     const [entry] = createEntries({ ...attempts, capacity: 1 })
 
     expect((await stringStore.reserve([entry])).allowed).toBe(true)
@@ -247,7 +247,7 @@ describe.each(Object.entries(clients))("%s client", (_, connect) => {
 
   beforeEach(async () => {
     client = await connect(redisUrl)
-    store = redisStore({ sendCommand: client.sendCommand, timeout: "5s" })
+    store = createRedisStore({ sendCommand: client.sendCommand, timeout: "5s" })
     await redis.admin.del(entry.key)
   })
   afterEach(() => client.close())
@@ -294,7 +294,7 @@ describe.each(Object.entries(clients))("%s client", (_, connect) => {
         this.close()
       },
     }
-    const proxiedStore = redisStore({ sendCommand: proxied.sendCommand, timeout: "5s" })
+    const proxiedStore = createRedisStore({ sendCommand: proxied.sendCommand, timeout: "5s" })
     await proxiedStore.reserve([entry])
 
     const holding = proxy.hold()
@@ -337,7 +337,7 @@ describe("unavailable Redis", () => {
     "is reported with %p",
     async options => {
       const client = connect(await listenSilently(), options)
-      const store = redisStore({ sendCommand: toSendCommand(client), timeout: "50ms" })
+      const store = createRedisStore({ sendCommand: toSendCommand(client), timeout: "50ms" })
 
       const error = await catchError(store.reserve([failures]))
 
@@ -354,7 +354,7 @@ describe("unavailable Redis", () => {
     await once(server.listen(0, "127.0.0.1"), "listening")
     const { port } = server.address() as AddressInfo
     await once(server.close(), "close")
-    const store = redisStore({
+    const store = createRedisStore({
       sendCommand: toSendCommand(connect(port, { maxRetriesPerRequest: 0 })),
       timeout: "5s",
     })
@@ -367,7 +367,7 @@ describe("unavailable Redis", () => {
   test("is reported when the client is closed", async () => {
     await using redis = openRedis()
     const client = redis.connect()
-    const store = redisStore({ sendCommand: toSendCommand(client), timeout: "5s" })
+    const store = createRedisStore({ sendCommand: toSendCommand(client), timeout: "5s" })
     const reservation = await store.reserve([failures])
     client.disconnect()
 
@@ -383,7 +383,7 @@ describe("unavailable Redis", () => {
 
 describe("errors of the client", () => {
   function createStore(sendCommand: RedisSendCommand) {
-    return redisStore({ sendCommand, timeout: "20ms" })
+    return createRedisStore({ sendCommand, timeout: "20ms" })
   }
 
   test.each([
@@ -455,7 +455,7 @@ describe("errors of the client", () => {
 test.each([undefined, null, false, "OK", [[-1]], Infinity, -2])(
   "rejects an unexpected reply %p",
   async reply => {
-    const store = redisStore({ sendCommand: async () => reply, timeout: "1s" })
+    const store = createRedisStore({ sendCommand: async () => reply, timeout: "1s" })
 
     const error = await catchError(store.reserve([failures]))
 
@@ -467,7 +467,7 @@ test.each([undefined, null, false, "OK", [[-1]], Infinity, -2])(
 test("does not leave a timer after a reply", async () => {
   jest.useFakeTimers()
   try {
-    const store = redisStore({ sendCommand: async () => -1, timeout: "1s" })
+    const store = createRedisStore({ sendCommand: async () => -1, timeout: "1s" })
 
     await store.reserve([failures])
 
@@ -479,7 +479,7 @@ test("does not leave a timer after a reply", async () => {
 
 test("passes a command of strings with one of its keys", async () => {
   const sendCommand = mock<RedisSendCommand>(async () => -1)
-  const store = redisStore({ sendCommand, timeout: "1s" })
+  const store = createRedisStore({ sendCommand, timeout: "1s" })
 
   await store.reserve([failures, attempts])
 
@@ -500,5 +500,5 @@ test("passes a command of strings with one of its keys", async () => {
 })
 
 test.each(["0s", "25d"] as const)("rejects the timeout %s", timeout => {
-  expect(() => redisStore({ sendCommand: async () => -1, timeout })).toThrow(TypeError)
+  expect(() => createRedisStore({ sendCommand: async () => -1, timeout })).toThrow(TypeError)
 })

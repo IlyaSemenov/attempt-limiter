@@ -1,7 +1,7 @@
 import { RedisClient } from "bun"
 
 import type { Attempt, AttemptLimiter, Limit } from "attempt-limiter"
-import { defineLimit, redisStore } from "attempt-limiter"
+import { createRedisStore, defineLimit } from "attempt-limiter"
 import type { Cluster, Redis } from "ioredis"
 import { createClient, createCluster, createSentinel } from "redis"
 
@@ -99,15 +99,21 @@ const nodeRedisSentinel = createSentinel({ name: "main", sentinelRootNodes: [] }
 const nodeRedisCluster = createCluster({ rootNodes: [] })
 const bunRedis = new RedisClient()
 
-redisStore({ sendCommand: ([command, ...args]) => ioredis.call(command!, args), timeout: "1s" })
-redisStore({
+createRedisStore({
+  sendCommand: ([command, ...args]) => ioredis.call(command!, args),
+  timeout: "1s",
+})
+createRedisStore({
   sendCommand: ([command, ...args]) => ioredisCluster.call(command!, args),
   timeout: "1s",
 })
-redisStore({ sendCommand: args => nodeRedis.sendCommand(args), timeout: "1s" })
-redisStore({ sendCommand: args => nodeRedisSentinel.sendCommand(false, args), timeout: "1s" })
-redisStore({
+createRedisStore({ sendCommand: args => nodeRedis.sendCommand(args), timeout: "1s" })
+createRedisStore({ sendCommand: args => nodeRedisSentinel.sendCommand(false, args), timeout: "1s" })
+createRedisStore({
   sendCommand: (args, key) => nodeRedisCluster.sendCommand(key, false, args),
   timeout: "1s",
 })
-redisStore({ sendCommand: ([command, ...args]) => bunRedis.send(command!, args), timeout: "1s" })
+createRedisStore({
+  sendCommand: ([command, ...args]) => bunRedis.send(command!, args),
+  timeout: "1s",
+})

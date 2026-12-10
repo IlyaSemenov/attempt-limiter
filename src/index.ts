@@ -9,8 +9,8 @@ export {
   type AttemptLimiterOptions,
   createAttemptLimiter,
 } from "./limiter"
-export { memoryStore, type MemoryStore } from "./stores/memory"
-export { type RedisSendCommand, redisStore, type RedisStoreOptions } from "./stores/redis"
+export { createMemoryStore, type MemoryStore } from "./stores/memory"
+export { createRedisStore, type RedisSendCommand, type RedisStoreOptions } from "./stores/redis"
 export {
   type Store,
   type StoreEntry,

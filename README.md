@@ -34,7 +34,7 @@ To slow down password guessing, limit the failed attempts: successful logins do 
 Define the limits and create a limiter:
 
 ```ts
-import { createAttemptLimiter, defineLimit, memoryStore } from "attempt-limiter"
+import { createAttemptLimiter, createMemoryStore, defineLimit } from "attempt-limiter"
 
 // Attempts from one IP for all accounts.
 const ipLimit = defineLimit("login.ip", {
@@ -50,7 +50,7 @@ const loginLimit = defineLimit("login.ip-email", {
   per: "15m",
 })
 
-const limiter = createAttemptLimiter({ store: memoryStore() })
+const limiter = createAttemptLimiter({ store: createMemoryStore() })
 ```
 
 Start an attempt before the operation, and mark it as successful after:
@@ -147,10 +147,10 @@ const limiter = createAttemptLimiter({ store, namespace: "my-app" })
 
 ## Keep counters in memory
 
-Use `memoryStore()` for a single-process application:
+Use `createMemoryStore()` for a single-process application:
 
 ```ts
-const limiter = createAttemptLimiter({ store: memoryStore() })
+const limiter = createAttemptLimiter({ store: createMemoryStore() })
 ```
 
 Active counters are never evicted, so the memory grows with the number of different attribute values within a window.
@@ -160,7 +160,7 @@ Active counters are never evicted, so the memory grows with the number of differ
 To share counters between processes, pass a function that sends a command through your Redis or Valkey client:
 
 ```ts
-import { createAttemptLimiter, redisStore } from "attempt-limiter"
+import { createAttemptLimiter, createRedisStore } from "attempt-limiter"
 import { createClient } from "redis"
 
 const redis = await createClient({ url: redisUrl, disableOfflineQueue: true })
@@ -168,7 +168,7 @@ const redis = await createClient({ url: redisUrl, disableOfflineQueue: true })
   .connect()
 
 const limiter = createAttemptLimiter({
-  store: redisStore({
+  store: createRedisStore({
     sendCommand: args => redis.sendCommand(args),
     timeout: "1s",
   }),
@@ -230,10 +230,15 @@ The package is not tested with Redis Cluster.
 To keep serving requests when Redis fails, let the limiter use memory in the meantime:
 
 ```ts
-import { createAttemptLimiter, memoryStore, redisStore, withFallback } from "attempt-limiter"
+import {
+  createAttemptLimiter,
+  createMemoryStore,
+  createRedisStore,
+  withFallback,
+} from "attempt-limiter"
 
 const limiter = createAttemptLimiter({
-  store: withFallback(redisStore({ sendCommand, timeout: "1s" }), memoryStore(), {
+  store: withFallback(createRedisStore({ sendCommand, timeout: "1s" }), createMemoryStore(), {
     pause: "30s",
     onError: error => reportError(error),
   }),
@@ -288,10 +293,10 @@ test("rejects too many logins", async () => {
 
 `attempts` lists the attempts with any limits, including the denied ones.
 
-To test the limits themselves, use a limiter with `memoryStore()`, and clear it after each test:
+To test the limits themselves, use a limiter with `createMemoryStore()`, and clear it after each test:
 
 ```ts
-const store = memoryStore()
+const store = createMemoryStore()
 const limiter = createAttemptLimiter({ store })
 
 afterEach(() => store.clear())

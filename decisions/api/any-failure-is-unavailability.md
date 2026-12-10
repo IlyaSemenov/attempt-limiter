@@ -3,7 +3,7 @@
 The Redis store reports any error of Redis or its client as `StoreUnavailableError`, and `withFallback` switches to the fallback store:
 
 ```ts
-withFallback(redisStore({ sendCommand, timeout: "1s" }), memoryStore(), {
+withFallback(createRedisStore({ sendCommand, timeout: "1s" }), createMemoryStore(), {
   pause: "30s",
   onError: error => reportError(error), // reserve failed (server, NOPERM)
 })

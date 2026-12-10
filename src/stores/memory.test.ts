@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { controlClock } from "../../tests/clock"
 
 import type { MemoryCounter } from "./memory"
-import { createMemoryStore, memoryStore } from "./memory"
+import { createMemoryStore, createStoreWithCounters } from "./memory"
 
 function createEntry(key: string, windowMs: number) {
   return { key, capacity: 1, windowMs, releaseOnSuccess: true }
@@ -12,7 +12,7 @@ function createEntry(key: string, windowMs: number) {
 test("removes expired counters of other keys", async () => {
   using clock = controlClock()
   const counters = new Map<string, MemoryCounter>()
-  const store = createMemoryStore(counters)
+  const store = createStoreWithCounters(counters)
   for (let i = 0; i < 100; i++) {
     await store.reserve([createEntry(`short-${i}`, 1000)])
   }
@@ -26,7 +26,7 @@ test("removes expired counters of other keys", async () => {
 
 test("replaces an expired counter before its removal", async () => {
   using clock = controlClock()
-  const store = createMemoryStore(new Map())
+  const store = createStoreWithCounters(new Map())
   await store.reserve([createEntry("key", 1000)])
 
   clock.advance(1000)
@@ -37,7 +37,7 @@ test("replaces an expired counter before its removal", async () => {
 
 test("does not create a counter for a denied reservation", async () => {
   const counters = new Map<string, MemoryCounter>()
-  const store = createMemoryStore(counters)
+  const store = createStoreWithCounters(counters)
   await store.reserve([createEntry("exhausted", 1000)])
 
   await store.reserve([createEntry("new", 1000), createEntry("exhausted", 1000)])
@@ -48,7 +48,7 @@ test("does not create a counter for a denied reservation", async () => {
 test("keeps a counter of no points until its window expires", async () => {
   using clock = controlClock()
   const counters = new Map<string, MemoryCounter>()
-  const store = createMemoryStore(counters)
+  const store = createStoreWithCounters(counters)
   const reservation = await store.reserve([createEntry("key", 1000)])
   const { expiresAt } = counters.get("key")!
 
@@ -63,7 +63,7 @@ test("keeps a counter of no points until its window expires", async () => {
 describe("clear", () => {
   test("removes all counters", async () => {
     using _clock = controlClock()
-    const store = memoryStore()
+    const store = createMemoryStore()
     const entries = [createEntry("key1", 1000), createEntry("key2", 1000)]
     await store.reserve(entries)
 
@@ -74,7 +74,7 @@ describe("clear", () => {
 
   test("prevents releases of earlier reservations from affecting later ones", async () => {
     using _clock = controlClock()
-    const store = memoryStore()
+    const store = createMemoryStore()
     const reservation = await store.reserve([createEntry("key", 1000)])
     if (!reservation.allowed) {
       throw new Error("The reservation is denied")

@@ -12,7 +12,7 @@ import { StoreUnavailableError } from "../store"
  */
 export type RedisSendCommand = (args: string[], key: string) => Promise<unknown>
 
-/** Options of {@link redisStore}. */
+/** Options of {@link createRedisStore}. */
 export interface RedisStoreOptions {
   /** Sends a command through the Redis client of the application. */
   readonly sendCommand: RedisSendCommand
@@ -86,7 +86,7 @@ end
 const maxTimerMs = 2 ** 31 - 1
 
 /** Creates a store that keeps counters in Redis through a client of the application. */
-export function redisStore({ sendCommand, timeout }: RedisStoreOptions): Store {
+export function createRedisStore({ sendCommand, timeout }: RedisStoreOptions): Store {
   const timeoutMs = parseDuration(timeout)
   if (timeoutMs > maxTimerMs) {
     throw new TypeError(`Redis store timeout must not exceed ${maxTimerMs} ms`)

@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 
 import type { AttemptContext, AttemptLimiter, Limit, Store } from "attempt-limiter"
-import { createAttemptLimiter, defineLimit, memoryStore, redisStore } from "attempt-limiter"
+import {
+  createAttemptLimiter,
+  createMemoryStore,
+  createRedisStore,
+  defineLimit,
+} from "attempt-limiter"
 
 import { controlClock } from "./clock"
 import { openRedis, toSendCommand } from "./redis"
@@ -15,7 +20,7 @@ interface TestStorage {
 
 function openMemoryStorage(): TestStorage {
   const clock = controlClock()
-  const store = memoryStore()
+  const store = createMemoryStore()
   return {
     connect: () => store,
     advance: async ms => clock.advance(ms),
@@ -26,7 +31,7 @@ function openMemoryStorage(): TestStorage {
 function openRedisStorage(): TestStorage {
   const redis = openRedis()
   return {
-    connect: () => redisStore({ sendCommand: toSendCommand(redis.connect()), timeout: "5s" }),
+    connect: () => createRedisStore({ sendCommand: toSendCommand(redis.connect()), timeout: "5s" }),
     advance: ms => redis.advance(ms),
     close: () => redis[Symbol.asyncDispose](),
   }

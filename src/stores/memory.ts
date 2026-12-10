@@ -1,6 +1,6 @@
 import type { Store } from "../store"
 
-/** Store created by {@link memoryStore}. */
+/** Store created by {@link createMemoryStore}. */
 export interface MemoryStore extends Store {
   /** Removes all counters, such as between tests. */
   clear(): void
@@ -15,12 +15,12 @@ export interface MemoryCounter {
 const sweepIntervalMs = 60_000
 
 /** Creates a store that keeps counters in the memory of the process. */
-export function memoryStore(): MemoryStore {
-  return createMemoryStore(new Map())
+export function createMemoryStore(): MemoryStore {
+  return createStoreWithCounters(new Map())
 }
 
 /** Creates a store that keeps counters in `counters`. */
-export function createMemoryStore(counters: Map<string, MemoryCounter>): MemoryStore {
+export function createStoreWithCounters(counters: Map<string, MemoryCounter>): MemoryStore {
   let nextSweepAt = -Infinity
 
   /** Removes expired counters once per interval, instead of keeping a timer that would retain an abandoned store. */

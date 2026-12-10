@@ -4,9 +4,9 @@ import { once } from "node:events"
 import type { StoreUnavailableError } from "attempt-limiter"
 import {
   createAttemptLimiter,
+  createMemoryStore,
+  createRedisStore,
   defineLimit,
-  memoryStore,
-  redisStore,
   withFallback,
 } from "attempt-limiter"
 import { Redis } from "ioredis"
@@ -24,8 +24,8 @@ test("a Redis outage switches to memory and back", async () => {
   const onError = mock((_error: StoreUnavailableError) => {})
   const limiter = createAttemptLimiter({
     store: withFallback(
-      redisStore({ sendCommand: toSendCommand(client), timeout: "300ms" }),
-      memoryStore(),
+      createRedisStore({ sendCommand: toSendCommand(client), timeout: "300ms" }),
+      createMemoryStore(),
       {
         pause: "30s",
         onError,
