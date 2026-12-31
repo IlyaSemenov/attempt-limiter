@@ -3,6 +3,7 @@
   "compilerOptions": {
     "paths": {
       "attempt-limiter": ["../src"],
+      "attempt-limiter/ip": ["../src/ip"],
       "attempt-limiter/testing": ["../src/testing"]
     }
   },

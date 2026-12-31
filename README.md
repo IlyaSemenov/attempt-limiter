@@ -5,7 +5,7 @@ Declarative, outcome-aware rate limiting for TypeScript.
 Limit total or failed attempts by several attributes at once, such as an IP address and an email, with counters in memory or Redis.
 
 ```ts
-const attempt = await limiter.start([ipLimit, loginLimit], { ip, email })
+const attempt = await limiter.start([ipLimit, loginLimit], { ip: getIpKey(ip), email })
 if (!attempt.allowed) {
   throw new TooManyAttemptsError(attempt.retryAfter)
 }
@@ -57,9 +57,10 @@ Start an attempt before the operation, and mark it as successful after:
 
 ```ts
 import type { AttemptLimiter } from "attempt-limiter"
+import { getIpKey } from "attempt-limiter/ip"
 
 async function logIn(limiter: AttemptLimiter, { ip, email, password }: LoginRequest) {
-  const attempt = await limiter.start([ipLimit, loginLimit], { ip, email })
+  const attempt = await limiter.start([ipLimit, loginLimit], { ip: getIpKey(ip), email })
   if (!attempt.allowed) {
     throw new TooManyAttemptsError(attempt.retryAfter)
   }
@@ -126,15 +127,30 @@ Because windows do not slide, a limit can be reached twice in a short time aroun
 When you change a limit, change its name too: counters that exist under the old name keep their windows.
 
 Attribute values are strings or numbers, and the limiter uses them as they are.
-Normalize them first, such as by lowercasing an email or grouping IPv6 addresses by `/64`.
+Normalize them first, such as by lowercasing an email or passing an IP address through [`getIpKey`](#count-by-ip-address).
 Values are stored as a part of the counter key, so pass an HMAC of a value that must stay confidential.
+
+## Count by IP address
+
+Use `getIpKey` to prevent clients from bypassing the limit by switching IPv6 addresses within the same `/64`:
+
+```ts
+import { getIpKey } from "attempt-limiter/ip"
+
+await limiter.start([ipLimit], { ip: getIpKey(ip) })
+```
+
+Remove the port and spaces around the address first.
+
+Do not use the first address of `X-Forwarded-For` unless your proxy overwrites the header: a client can send the header itself, and many proxies append the real address to its end.
+See [how to select the address](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/X-Forwarded-For#selecting_an_ip_address) behind your proxies.
 
 ## Isolate counters
 
 To give each tenant counters of its own, pass its identifier as `scope`:
 
 ```ts
-await limiter.start([ipLimit], { scope: tenantId, ip })
+await limiter.start([ipLimit], { scope: tenantId, ip: getIpKey(ip) })
 ```
 
 The scope applies to all limits of the attempt.

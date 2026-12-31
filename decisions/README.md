@@ -10,6 +10,7 @@
 - [Redis client as a function](api/redis-client-as-function.md): the Redis store gets a function that sends a command rather than a client, and recognizes a reply of Redis by the message of the error.
 - [Any failure of Redis is unavailability](api/any-failure-is-unavailability.md): the Redis store reports any error of Redis or its client as `StoreUnavailableError`, on which `withFallback` switches the store, rather than only temporary ones.
 - [Test limiter without capacities](api/test-limiter-without-capacities.md): the test limiter allows any number of attempts until a test exhausts a limit, rather than counts them.
+- [IP key as a separate function](api/ip-key.md): the application normalizes an IP address by calling `getIpKey` from `attempt-limiter/ip` rather than leaving it to the limiter.
 
 ## Testing
 
