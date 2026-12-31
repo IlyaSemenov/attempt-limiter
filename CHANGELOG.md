@@ -1,5 +1,11 @@
 # attempt-limiter
 
+## 2.1.0
+
+### Minor Changes
+
+- b2308a6: Add `getIpKey` in `attempt-limiter/ip` to count attempts by an IP address, grouping IPv6 addresses by their `/64` network.
+
 ## 2.0.0
 
 ### Major Changes
